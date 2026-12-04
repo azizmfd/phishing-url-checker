@@ -88,6 +88,7 @@ def analyze_url(url):
         check_suspicious_tld(host),
         check_shortener(host),
         check_punycode(host),
+        check_brand_impersonation(host),
     ]
     findings = [r for r in results if r is not None]
 
@@ -103,3 +104,68 @@ def get_verdict(score):
     if score >= 30:
         return "SUSPECT"
     return "SÛR"
+
+
+# --- Détection d'imitation de marque (typosquatting) ---
+
+# marque -> domaines officiels (tu pourras ajouter les tiens, par exemple des banques)
+BRANDS = {
+    "paypal": {"paypal.com"},
+    "google": {"google.com", "google.fr", "google.dz"},
+    "microsoft": {"microsoft.com", "live.com", "office.com"},
+    "apple": {"apple.com", "icloud.com"},
+    "amazon": {"amazon.com", "amazon.fr"},
+    "facebook": {"facebook.com", "fb.com"},
+    "instagram": {"instagram.com"},
+    "netflix": {"netflix.com"},
+    "linkedin": {"linkedin.com"},
+    "github": {"github.com", "github.io"},
+    "whatsapp": {"whatsapp.com"},
+}
+
+LEET_L = str.maketrans("01345", "oleas")  # 1 -> l
+LEET_I = str.maketrans("01345", "oieas")  # 1 -> i
+
+
+def registered_domain(host):
+    """Renvoie les deux derniers labels (limite : ne gère pas les .co.uk)."""
+    parts = host.split(".")
+    return ".".join(parts[-2:]) if len(parts) >= 2 else host
+
+
+def edit_distance(a, b):
+    """Distance de Levenshtein : nombre minimal de modifications entre a et b."""
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        curr = [i]
+        for j, cb in enumerate(b, 1):
+            curr.append(min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = curr
+    return prev[-1]
+
+
+def _variants(label):
+    """Le label tel quel, plus ses versions 'dé-leetspeakées'."""
+    variants = {label}
+    for table in (LEET_L, LEET_I):
+        variants.add(label.translate(table))
+    for v in list(variants):
+        variants.add(v.replace("rn", "m").replace("vv", "w"))
+    return variants
+
+
+def check_brand_impersonation(host):
+    reg = registered_domain(host)
+    if any(reg in legit for legit in BRANDS.values()):
+        return None  # site officiel
+
+    label = reg.split(".")[0]
+    for brand in BRANDS:
+        for v in _variants(label):
+            if v == brand or (len(brand) >= 5 and edit_distance(v, brand) == 1):
+                return 35, f"Domaine imitant la marque « {brand} » (typosquatting)"
+
+    for brand in BRANDS:
+        if brand in host:
+            return 20, f"Nom de marque « {brand} » dans un domaine qui n'est pas le site officiel"
+    return None

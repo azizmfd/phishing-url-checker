@@ -8,6 +8,7 @@ A lightweight command-line tool that analyzes URLs and flags common phishing ind
 
 - Risk score from 0 to 100 with a clear verdict: **SAFE**, **SUSPICIOUS** or **DANGEROUS**
 - Explains every detection, so the result is never a black box
+- Detects brand impersonation (typosquatting) with look-alike character and one-typo tolerance
 - Analyzes several URLs in a single command
 - Handles URLs written without a scheme (`example.com`)
 - Unit-tested with pytest
@@ -16,9 +17,11 @@ A lightweight command-line tool that analyzes URLs and flags common phishing ind
 
 | Check | Points | Why it matters |
 |-------|--------|----------------|
+| Brand impersonation (typosquatting, e.g. `paypa1.com`) | 35 | Mimics a well-known brand using look-alike characters or a typo |
 | Domain is an IP address | 30 | Legitimate sites rarely use raw IPs |
 | `@` in the URL | 25 | Hides the real destination after the `@` |
 | Punycode domain (`xn--`) | 20 | Can imitate other characters (homograph attacks) |
+| Brand name inside an unofficial domain | 20 | e.g. `paypal-secure-login.com` tries to look trustworthy |
 | Too many subdomains | 15 | Used to fake a trusted brand name |
 | Suspicious TLD | 15 | Cheap TLDs often abused by attackers |
 | URL shortener | 15 | Hides the final destination |
@@ -65,7 +68,8 @@ python3 -m pytest -v
 ## Limitations and roadmap
 
 - Heuristics only: no reputation database yet, so false positives and false negatives are possible
-- [ ] Typosquatting detection against a list of popular brands
+- Small built-in brand list; the domain parsing ignores multi-part TLDs such as `.co.uk`
+- [x] Typosquatting detection against a list of popular brands
 - [ ] Domain age lookup (WHOIS)
 - [ ] SSL certificate inspection
 - [ ] VirusTotal / Google Safe Browsing integration
